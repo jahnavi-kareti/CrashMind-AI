@@ -10,7 +10,6 @@ class HindsightMemory:
 
     def __init__(self):
 
-        # Hindsight API configuration
         base_url = os.getenv(
             "HINDSIGHT_BASE_URL",
             "http://localhost:8888"
@@ -20,113 +19,135 @@ class HindsightMemory:
 
         client_options = {
             "base_url": base_url,
-            "timeout": 30.0
+            "timeout": 5.0
         }
 
         if api_key:
             client_options["api_key"] = api_key
 
-        # Initialize Hindsight client
         self.client = Hindsight(**client_options)
 
-        # CrashMind memory bank
         self.bank_id = "crashmind-incidents"
 
-        # Create or initialize memory bank
-        self.client.create_bank(
-            bank_id=self.bank_id,
-            name="CrashMind Incident Memory",
-            mission=(
-                "You are CrashMind, a mobile application "
-                "incident response agent. Remember crash "
-                "reports, root causes, debugging decisions, "
-                "and successful fixes. Use historical "
-                "incidents to help investigate new crashes."
+        try:
+            self.client.create_bank(
+                bank_id=self.bank_id,
+                name="CrashMind Incident Memory",
+                mission=(
+                    "You are CrashMind, a mobile application "
+                    "incident response agent. Remember crash "
+                    "reports, root causes, debugging decisions, "
+                    "and successful fixes."
+                )
             )
-        )
 
-        print("CrashMind memory initialized!")
+            print("CrashMind Hindsight memory initialized!")
 
-    # Store an incident
+        except Exception as error:
+            print(
+                "WARNING: Hindsight initialization failed:",
+                repr(error),
+                flush=True
+            )
+
     def retain(self, incident_id: str, content: str):
 
-        return self.client.retain(
-            bank_id=self.bank_id,
-            content=content,
-            context=f"Mobile incident: {incident_id}",
-            metadata={
-                "incident_id": incident_id,
-                "project": "CrashMind AI"
-            }
-        )
+        try:
+            return self.client.retain(
+                bank_id=self.bank_id,
+                content=content,
+                context=f"Mobile incident: {incident_id}",
+                metadata={
+                    "incident_id": incident_id,
+                    "project": "CrashMind AI"
+                }
+            )
 
-    # Retrieve similar incidents
+        except Exception as error:
+            print("Hindsight retain failed:", repr(error), flush=True)
+            return None
+
     def recall(self, query: str):
 
-        result = self.client.recall(
-            bank_id=self.bank_id,
-            query=query,
-            budget="mid"
-        )
+        try:
+            result = self.client.recall(
+                bank_id=self.bank_id,
+                query=query,
+                budget="mid"
+            )
 
-        return [
-            {
-                "content": memory.text,
-                "type": memory.type
-            }
-            for memory in result.results
-        ]
+            return [
+                {
+                    "content": memory.text,
+                    "type": memory.type
+                }
+                for memory in result.results
+            ]
 
-    # Retrieve previously reported successful fixes
+        except Exception as error:
+            print("Hindsight recall failed:", repr(error), flush=True)
+            return []
+
     def recall_successful_fixes(self, query: str):
 
-        result = self.client.recall(
-            bank_id=self.bank_id,
-            query=f"""
-            Find previous mobile crash incidents where:
-            - A developer reported the issue as resolved.
-            - A specific fix was described.
-            - Verification notes or testing evidence may be available.
+        try:
+            result = self.client.recall(
+                bank_id=self.bank_id,
+                query=f"""
+                Find previous mobile crash incidents where:
+                - A developer reported the issue as resolved.
+                - A specific fix was described.
 
-            Current crash:
-            {query}
-            """,
-            budget="mid"
-        )
+                Current crash:
+                {query}
+                """,
+                budget="mid"
+            )
 
-        successful_fixes = []
+            successful_fixes = []
 
-        for memory in result.results:
+            for memory in result.results:
 
-            content = memory.text
-            text = content.lower()
+                content = memory.text
+                text = content.lower()
 
-            # Exclude explicitly unresolved incidents
-            if "not_resolved" in text or "not resolved" in text:
-                continue
+                if "not_resolved" in text or "not resolved" in text:
+                    continue
 
-            # Include only memories mentioning resolution
-            if "resolved" in text:
+                if "resolved" in text:
+                    successful_fixes.append({
+                        "content": content,
+                        "type": memory.type
+                    })
 
-                successful_fixes.append({
-                    "content": content,
-                    "type": memory.type
-                })
+            return successful_fixes
 
-        return successful_fixes
+        except Exception as error:
+            print(
+                "Hindsight successful-fix retrieval failed:",
+                repr(error),
+                flush=True
+            )
+            return []
 
-    # Generate insights from historical incidents
     def reflect(self, query: str):
 
-        result = self.client.reflect(
-            bank_id=self.bank_id,
-            query=query,
-            budget="mid"
-        )
+        try:
+            result = self.client.reflect(
+                bank_id=self.bank_id,
+                query=query,
+                budget="mid"
+            )
 
-        return result.text
+            return result.text
 
-    # Close connection
+        except Exception as error:
+            print("Hindsight reflection failed:", repr(error), flush=True)
+            return ""
+
     def close(self):
 
-        self.client.close()
+        try:
+            self.client.close()
+        except Exception:
+            pass

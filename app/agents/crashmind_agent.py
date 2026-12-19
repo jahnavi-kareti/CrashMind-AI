@@ -14,20 +14,18 @@ class CrashMindAgent:
 
     def __init__(self):
 
-        # Initialize Groq
         self.groq = Groq(
             api_key=settings.groq_api_key
         )
 
-        # Initialize Hindsight memory
         self.memory = HindsightMemory()
 
-        # AI model
         self.model = "openai/gpt-oss-120b"
 
     def analyze_crash(self, crash_data):
 
-        # Step 1: Prepare crash information
+        # STEP 1: Prepare crash information
+
         crash_text = f"""
         Platform: {crash_data.platform}
         App Version: {crash_data.app_version}
@@ -41,31 +39,41 @@ class CrashMindAgent:
         {crash_data.logs}
         """
 
-        # Step 2: Retrieve historical incidents
-        print("DEBUG 1: Starting Hindsight memory recall...", flush=True)
+        # STEP 2: Retrieve historical incidents
+
+        print("DEBUG: Retrieving historical incidents...", flush=True)
 
         historical_memories = self.memory.recall(
             query=crash_text
         )
 
-        print("DEBUG 2: Historical memory recall completed.", flush=True)
+        print(
+            "DEBUG: Historical memories:",
+            len(historical_memories),
+            flush=True
+        )
 
-        # Step 3: Retrieve previously reported fixes
-        print("DEBUG 3: Starting successful fix retrieval...", flush=True)
+        # STEP 3: Retrieve previous fixes
+
+        print("DEBUG: Retrieving previous fixes...", flush=True)
 
         successful_fixes = self.memory.recall_successful_fixes(
             query=crash_text
         )
 
-        print("DEBUG 4: Successful fix retrieval completed.", flush=True)
+        print(
+            "DEBUG: Previous fixes:",
+            len(successful_fixes),
+            flush=True
+        )
 
-        # Step 4: Prepare AI prompt
+        # STEP 4: Prepare AI prompt
+
         prompt = f"""
         You are CrashMind, an expert mobile application
         incident response AI agent.
 
-        Analyze the current mobile crash using the
-        historical information provided.
+        Analyze the current mobile crash.
 
         CURRENT CRASH:
         {crash_text}
@@ -82,14 +90,12 @@ class CrashMindAgent:
         2. Explain the crash in simple language.
         3. Estimate severity.
         4. Give actionable debugging recommendations.
-        5. Identify relevant historical incidents.
-        6. Compare the current crash with historical fixes.
-        7. Recommend a previous fix only when relevant.
-        8. Explain why the previous fix may help.
-        9. Never claim developer-reported fixes are independently verified.
-        10. Do not invent historical incident IDs or fixes.
+        5. Compare with historical incidents.
+        6. Recommend previous fixes only when relevant.
+        7. Never claim fixes are independently verified.
+        8. Never invent historical incidents or fixes.
 
-        Return ONLY valid JSON with these fields:
+        Return ONLY valid JSON:
 
         {{
             "summary": "Short explanation",
@@ -111,26 +117,15 @@ class CrashMindAgent:
             }}
         }}
 
-        Only report a historical fix when supported by
-        the historical information provided.
-
-        If no relevant historical fix exists, use:
-
-        {{
-            "historical_fix_found": false,
-            "matching_incident": null,
-            "previous_fix": null,
-            "previous_outcome": null,
-            "independently_verified": false,
-            "recommendation": "No relevant historical fix found.",
-            "reason": "Insufficient matching historical evidence."
-        }}
+        If no relevant historical fix exists, keep
+        historical_fix_found false.
 
         Return valid JSON only.
         """
 
-        # Step 5: Ask Groq to analyze
-        print("DEBUG 5: Starting Groq AI analysis...", flush=True)
+        # STEP 5: Groq analysis
+
+        print("DEBUG: Starting Groq AI analysis...", flush=True)
 
         response = self.groq.chat.completions.create(
             model=self.model,
@@ -143,17 +138,18 @@ class CrashMindAgent:
             temperature=0.2
         )
 
-        print("DEBUG 6: Groq AI analysis completed.", flush=True)
+        print("DEBUG: Groq analysis completed.", flush=True)
 
-        # Step 6: Extract AI response
         ai_result = json.loads(
             response.choices[0].message.content
         )
 
-        # Step 7: Generate unique incident ID
+        # STEP 6: Generate incident ID
+
         incident_id = "CRASH-" + str(uuid.uuid4())
 
-        # Step 8: Prepare response
+        # STEP 7: Prepare result
+
         result = {
             "incident_id": incident_id,
             "platform": crash_data.platform,
@@ -167,8 +163,9 @@ class CrashMindAgent:
             "status": "analyzed"
         }
 
-        # Step 9: Save complete investigation in SQLite
-        print("DEBUG 7: Saving investigation to SQLite...", flush=True)
+        # STEP 8: Save to SQLite
+
+        print("DEBUG: Saving investigation to SQLite...", flush=True)
 
         create_mobile_crash({
             "incident_id": incident_id,
@@ -189,53 +186,41 @@ class CrashMindAgent:
             "created_at": datetime.now(timezone.utc).isoformat()
         })
 
-        print("DEBUG 8: SQLite storage completed.", flush=True)
+        print("DEBUG: SQLite storage completed.", flush=True)
 
-        # Step 10: Store investigation in Hindsight
-        print("DEBUG 9: Saving investigation to Hindsight...", flush=True)
+        # STEP 9: Store investigation in Hindsight
 
-        try:
+        print("DEBUG: Saving investigation to Hindsight...", flush=True)
 
-            memory_content = f"""
-            Incident ID: {incident_id}
-            Platform: {crash_data.platform}
-            App Version: {crash_data.app_version}
+        memory_content = f"""
+        Incident ID: {incident_id}
 
-            Crash:
-            {crash_data.stack_trace[:1000]}
+        Platform: {crash_data.platform}
+        App Version: {crash_data.app_version}
 
-            Root Cause:
-            {ai_result["probable_root_cause"]}
+        Crash:
+        {crash_data.stack_trace[:1000]}
 
-            Summary:
-            {ai_result["summary"]}
+        Root Cause:
+        {ai_result["probable_root_cause"]}
 
-            Recommended Actions:
-            {json.dumps(ai_result["recommended_actions"][:3])}
+        Summary:
+        {ai_result["summary"]}
 
-            Status: AI analysis generated.
-            Fix verification: Not independently verified.
-            """
+        Recommended Actions:
+        {json.dumps(ai_result["recommended_actions"][:3])}
 
-            self.memory.retain(
-                incident_id=incident_id,
-                content=memory_content
-            )
+        Status: AI analysis generated.
+        Fix verification: Not independently verified.
+        """
 
-            print("DEBUG 10: Hindsight storage completed.", flush=True)
+        self.memory.retain(
+            incident_id=incident_id,
+            content=memory_content
+        )
 
-        except Exception as memory_error:
+        print("DEBUG: Hindsight storage attempted.", flush=True)
 
-            print(
-                "WARNING: Hindsight storage failed:",
-                repr(memory_error),
-                flush=True
-            )
+        # STEP 10: Return result
 
-            print(
-                "Investigation is already saved in SQLite.",
-                flush=True
-            )
-
-        # Step 11: Return result
         return result
